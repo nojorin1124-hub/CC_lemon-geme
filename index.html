@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCレモン 対人実験版</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Inter) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            overscroll-behavior: none;
+        }
+        /* アニメーション用 */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        
+        @keyframes pulse-yellow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.7); }
+            50% { box-shadow: 0 0 0 8px rgba(234, 179, 8, 0); }
+        }
+        .pulse-yellow {
+            animation: pulse-yellow 2s infinite;
+        }
+
+        /* カスタムローダー */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #eab308; /* yellow-500 */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center p-4">
+
+    <!-- メインコンテナ -->
+    <div id="app-container" class="w-full max-w-lg mx-auto bg-gray-800 rounded-2xl shadow-2xl overflow-hidden border border-gray-700">
+        
+        <!-- ヘッダー -->
+        <header class="bg-gray-900 p-4 border-b border-gray-700 shadow-lg">
+            <h1 class="text-2xl font-bold text-center text-yellow-400">CCレモン 対人実験版</h1>
+            <p id="auth-status" class="text-center text-xs text-gray-400 mt-1">認証ステータス: 初期化中...</p>
+        </header>
+
+        <!-- メインコンテンツエリア -->
+        <main class="p-6 md:p-8 min-h-[500px] flex flex-col justify-center">
+
+            <!-- 1. ホーム画面 (ルーム作成/参加) -->
+            <div id="view-home" class="space-y-6">
+                <p class="text-center text-gray-300">ようこそ！<br>
+                    <span class="text-xs text-gray-500">あなたのユーザーID（対戦相手に伝える**ルームID**とは異なります）:</span>
+                    <strong id="my-user-id" class="text-yellow-400 select-all block text-sm">...</strong>
+                </p>
+                <div>
+                    <button id="btn-create-room" class="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-5 rounded-lg shadow-md transition duration-300 transform hover:scale-105 pulse-yellow">
+                        新しいルームを作成する
+                    </button>
+                </div>
+                
+                <div class="relative flex items-center justify-center">
+                    <div class="absolute inset-0 flex items-center">
+                        <span class="w-full border-t border-gray-600"></span>
+                    </div>
+                    <span class="relative px-3 bg-gray-800 text-gray-400 font-medium">または</span>
+                </div>
+
+                <div class="space-y-3">
+                    <input type="text" id="input-room-id" placeholder="ルームIDを入力 (例: ABC123 - 6文字の英数字)" class="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent text-center tracking-widest uppercase">
+                    <button id="btn-join-room" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-5 rounded-lg shadow-md transition duration-300 transform hover:scale-105">
+                        ルームに参加する
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. ロビー画面 (役職選択・待機) -->
+            <div id="view-lobby" class="hidden space-y-6">
+                <div class="text-center">
+                    <h2 class="text-2xl font-bold">ロビー</h2>
+                    <p class="text-gray-400">ルームID: <strong id="lobby-room-id" class="text-yellow-400 text-xl tracking-widest select-all">...</strong></p>
+                    <button id="btn-show-rules" class="mt-2 text-sm text-blue-400 hover:underline">ルールを確認</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <!-- プレイヤー1 (自分) -->
+                    <div id="lobby-player-1" class="bg-gray-700 p-4 rounded-lg border-2 border-yellow-500">
+                        <h3 class="font-bold text-center truncate" id="lobby-p1-name">...</h3>
+                        <div id="lobby-p1-status" class="text-center text-yellow-400 text-sm mt-2">役職を選択中...</div>
+                    </div>
+                    <!-- プレイヤー2 (相手) -->
+                    <div id="lobby-player-2" class="bg-gray-700 p-4 rounded-lg border border-gray-600 flex items-center justify-center">
+                        <div class="text-center">
+                            <h3 class="font-bold text-center truncate" id="lobby-p2-name">...</h3>
+                            <div id="lobby-p2-status" class="text-center text-gray-400 text-sm mt-2">待機中...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 役職選択 -->
+                <div>
+                    <h3 class="text-lg font-semibold mb-3 text-center">役職を選択してください</h3>
+                    <div id="role-selection" class="grid grid-cols-3 gap-3">
+                        <button class="role-btn p-3 bg-gray-600 hover:bg-gray-500 rounded-lg transition duration-200" data-role="守護者">
+                            <span class="text-xl">🛡️</span>
+                            <span class="block font-bold text-sm">守護者</span>
+                        </button>
+                        <button class="role-btn p-3 bg-gray-600 hover:bg-gray-500 rounded-lg transition duration-200" data-role="魔法使い">
+                            <span class="text-xl">🧙</span>
+                            <span class="block font-bold text-sm">魔法使い</span>
+                        </button>
+                        <button class="role-btn p-3 bg-gray-600 hover:bg-gray-500 rounded-lg transition duration-200" data-role="アタッカー">
+                            <span class="text-xl">⚔️</span>
+                            <span class="block font-bold text-sm">アタッカー</span>
+                        </button>
+                    </div>
+                    <p id="role-desc" class="text-center text-gray-300 mt-3 text-sm h-16">
+                        <!-- 役職の説明がここに表示されます -->
+                    </p>
+                </div>
+
+                <button id="btn-ready" class.list-remove="hidden" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-5 rounded-lg shadow-md transition duration-300 transform hover:scale-105" disabled>
+                    役職を選んでください
+                </button>
+            </div>
+
+            <!-- 3. 対戦画面 -->
+            <div id="view-game" class="hidden space-y-4">
+                <!-- ターン情報 -->
+                <div class="text-center">
+                    <h2 class="text-2xl font-bold text-yellow-400">TURN <span id="game-turn">1</span></h2>
+                    <p id="game-message" class="text-lg text-white h-6"></p>
+                </div>
+
+                <!-- 相手の情報 -->
+                <div class="bg-gray-700 p-4 rounded-lg border border-gray-600 opacity-80">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center space-x-3">
+                            <span id="opponent-role-icon" class="text-3xl">❓</span>
+                            <div>
+                                <h3 class="font-bold truncate" id="opponent-name">...</h3>
+                                <span class="text-sm text-gray-300" id="opponent-role">...</span>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-2xl font-bold text-red-400">❤️ <span id="opponent-life">3</span></div>
+                            <div class="text-xl font-bold text-yellow-300">⚡ <span id="opponent-charge">0</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 自分の情報 -->
+                <div class="bg-blue-900 bg-opacity-30 p-4 rounded-lg border-2 border-blue-400 shadow-xl">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center space-x-3">
+                            <span id="my-role-icon" class="text-3xl">❓</span>
+                            <div>
+                                <h3 class="font-bold truncate" id="my-name">...</h3>
+                                <span class="text-sm text-gray-300" id="my-role">...</span>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-2xl font-bold text-red-400">❤️ <span id="my-life">3</span></div>
+                            <div class="text-xl font-bold text-yellow-300">⚡ <span id="my-charge">0</span></div>
+                        </div>
+                    </div>
+                    <p id="last-action-info" class="text-xs text-center text-gray-400 mt-2 h-4"></p>
+                </div>
+
+                <!-- 行動選択 -->
+                <div class="pt-4">
+                    <h3 class="text-lg font-semibold mb-3 text-center">行動を選択</h3>
+                    <div id="action-buttons" class="grid grid-cols-2 gap-3">
+                        <button class="action-btn p-4 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105" data-action="ATTACK">
+                            <span class="text-xl">💥</span>
+                            <span class="block text-lg">アタック</span>
+                        </button>
+                        <button class="action-btn p-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105" data-action="GUARD">
+                            <span class="text-xl">🛡️</span>
+                            <span class="block text-lg">ガード</span>
+                        </button>
+                        <button class="action-btn p-4 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105" data-action="MIRROR">
+                            <span class="text-xl">🔄</span>
+                            <span class="block text-lg">ミラー</span>
+                        </button>
+                        <button class="action-btn p-4 bg-yellow-600 hover:bg-yellow-700 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-105" data-action="CHARGE">
+                            <span class="text-xl">⚡</span>
+                            <span class="block text-lg">チャージ</span>
+                        </button>
+                    </div>
+                    <p id="action-warning" class="text-red-400 text-center text-sm mt-3 h-5"></p>
+                </div>
+            </div>
+
+            <!-- 4. ターンサマリー画面 -->
+            <div id="view-summary" class="hidden text-center space-y-4">
+                <h2 class="text-2xl font-bold text-yellow-400">TURN <span id="summary-turn">1</span> サマリー</h2>
+                <div id="summary-log" class="space-y-3 bg-gray-700 p-4 rounded-lg max-h-80 overflow-y-auto">
+                    <!-- サマリーがここに表示されます -->
+                </div>
+                <p id="summary-result-message" class="text-lg font-semibold"></p>
+                
+                <div class="pt-4">
+                    <p class="text-gray-400 text-sm mb-2">待機中...</p>
+                    <div class="loader mx-auto"></div>
+                </div>
+            </div>
+
+            <!-- 5. 勝敗画面 -->
+            <div id="view-result" class="hidden text-center space-y-6">
+                <h2 id="result-title" class="text-4xl font-bold">...</h2>
+                <p id="result-message" class="text-lg text-gray-300">...</p>
+                
+                <div id="result-details" class="bg-gray-700 p-4 rounded-lg">
+                    <!-- 結果詳細 -->
+                </div>
+
+                <button id="btn-back-home" class="w-full bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-5 rounded-lg shadow-md transition duration-300 transform hover:scale-105">
+                    ホームに戻る
+                </button>
+            </div>
+
+            <!-- ローディング画面 -->
+            <div id="view-loading" class="hidden text-center">
+                <div class="loader mx-auto"></div>
+                <p id="loading-message" class="mt-4 text-gray-400">処理中...</p>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ルール確認モーダル -->
+    <div id="rules-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto border border-gray-600">
+            <div class="flex justify-between items-center p-4 border-b border-gray-700 sticky top-0 bg-gray-800">
+                <h2 class="text-xl font-bold text-yellow-400">ゲームルール</h2>
+                <button id="btn-close-rules" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+            </div>
+            <div class="p-6 space-y-4 text-gray-300">
+                <div>
+                    <h3 class="font-bold text-lg text-white">勝利条件</h3>
+                    <ul class="list-disc list-inside ml-4">
+                        <li>相手のライフを0にする。</li>
+                        <li>チャージを10溜める (Extra Win)。</li>
+                        <li>※Extra Winはライフ0より優先されます。</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-white">基本行動 (1ターンに1つ選択)</h3>
+                    <ul class="list-disc list-inside ml-4 space-y-2">
+                        <li><strong>アタック (⚡1以上消費):</strong>
+                            <ul class="list-decimal list-inside ml-6">
+                                <li>全チャージを消費して攻撃。</li>
+                                <li>1チャージ: 1ダメージ (ガード可)</li>
+                                <li>2チャージ: 2ダメージ (ガード貫通1ダメ)</li>
+                                <li>3+チャージ: 2ダメージ (ガード貫通2ダメ)</li>
+                            </ul>
+                        </li>
+                        <li><strong>ガード:</strong> 攻撃を防ぐ。</li>
+                        <li><strong>ミラー:</strong> 相手がアタックなら1ダメ反射。それ以外は不発。</li>
+                        <li><strong>チャージ:</strong> ⚡を1増やす。</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-white">特殊ルール</h3>
+                    <ul class="list-disc list-inside ml-4">
+                        <li>「ガード」「ミラー」は2ターン連続で選択不可。</li>
+                        <li>アタック vs アタック:
+                            <ul class="list-decimal list-inside ml-6">
+                                <li>チャージが多い方のみ1ダメ。</li>
+                                <li>チャージが同数なら両者0ダメ。</li>
+                                <li>両者とも全チャージ消費。</li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg text-white">役職 (ゲーム開始前に選択)</h3>
+                    <ul class="list-disc list-inside ml-4 space-y-2">
+                        <li><strong>🛡️ 守護者:</strong>
+                            <ul class="list-decimal list-inside ml-6">
+                                <li>ガードを2回連続で使える (3回目は不可)。</li>
+                                <li>ガード成功時、ライフ回復 (貫通攻撃除く)。</li>
+                                <li>(相手1チャージアタック: 1回復)</li>
+                                <li>(相手2+チャージアタック: 2回復)</li>
+                            </ul>
+                        </li>
+                        <li><strong>🧙 魔法使い:</strong>
+                            <ul class="list-decimal list-inside ml-6">
+                                <li>ミラーでの反射成功時、チャージを3得る。</li>
+                            </ul>
+                        </li>
+                        <li><strong>⚔️ アタッカー:</strong>
+                            <ul class="list-decimal list-inside ml-6">
+                                <li>ライフが 3 ではなく 5 になる。</li>
+                                <li>2チャージアタックのガード貫通ダメージが強化:</li>
+                                <li>(vs 通常/魔法使い: 貫通2ダメ)</li>
+                                <li>(vs 守護者: 貫通1ダメ)</li>
+                                <li>※3チャージ以上のアタックは通常ルールと同じ。</li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- メッセージボックス -->
+    <div id="message-box" class="fixed top-5 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-3 rounded-lg shadow-lg z-50 hidden transition-all duration-300">
+        <span id="message-text"></span>
+    </div>
+
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        // Firebase SDKのインポート
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            signInWithCustomToken, 
+            onAuthStateChanged 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            setDoc, 
+            updateDoc, 
+            onSnapshot,
+            collection,
+            writeBatch,
+            serverTimestamp,
+            setLogLevel 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- グローバル変数 ---
+        let db, auth;
+        let userId = null;
+        let isAuthReady = false;
+        let currentGameId = null;
+        let unsubscribeGame = null; 
+        let localGameData = {}; 
+        let selectedRole = null; 
+        let isHost = false; 
+        
+        // --- 定数 ---
+        const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'default-cclemon-app';
+        // 公開データパスを使用
+        const COLLECTION_PATH = `/artifacts/${APP_ID}/public/data/cclemon_games`;
+        
+        const ROLE_DETAILS = {
+            '守護者': { 
+                icon: '🛡️', 
+                desc: 'ガードを2回連続使用可。ガード成功時(貫通除く)にライフ回復。' 
+            },
+            '魔法使い': { 
+                icon: '🧙', 
+                desc: 'ミラーでの反射成功時、チャージを3得る。' 
+            },
+            'アタッカー': { 
+                icon: '⚔️', 
+                desc: 'ライフが5になる。2チャージアタックの貫通ダメージが強化される。' 
+            }
+        };
+
+        // --- DOM要素 ---
+        const views = {
+            home: document.getElementById('view-home'),
+            lobby: document.getElementById('view-lobby'),
+            game: document.getElementById('view-game'),
+            summary: document.getElementById('view-summary'),
+            result: document.getElementById('view-result'),
+            loading: document.getElementById('view-loading'),
+        };
+        const authStatus = document.getElementById('auth-status');
+        const myUserIdEl = document.getElementById('my-user-id');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+        const rulesModal = document.getElementById('rules-modal');
+
+        // --- ユーティリティ関数 ---
+
+        /**
+         * 特定のビューを表示し、他を隠す
+         * @param {string} viewName - 'home', 'lobby', 'game', 'summary', 'result', 'loading' のいずれか
+         */
+        function showView(viewName) {
+            Object.keys(views).forEach(key => {
+                if (key === viewName) {
+                    views[key].classList.remove('hidden');
+                    views[key].classList.add('fade-in');
+                } else {
+                    views[key].classList.add('hidden');
+                    views[key].classList.remove('fade-in');
+                }
+            });
+            console.log(`[View Change] -> ${viewName}`);
+        }
+
+        /**
+         * エラーメッセージを画面上部に表示
+         * @param {string} message - 表示するメッセージ
+         */
+        function showMessage(message, isError = true) {
+            messageText.textContent = message;
+            messageBox.classList.remove('hidden', 'bg-red-600', 'bg-green-600');
+            messageBox.classList.add(isError ? 'bg-red-600' : 'bg-green-600');
+            
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 5000); // 5秒表示
+        }
+
+        /**
+         * 6桁のランダムなルームIDを生成
+         * @returns {string}
+         */
+        function generateRoomId() {
+            return Math.random().toString(36).substring(2, 8).toUpperCase();
+        }
+
+        /**
+         * 相手プレイヤーのIDを取得
+         * @returns {string | null}
+         */
+        function getOpponentId() {
+            if (!localGameData.players || !userId) return null;
+            return Object.keys(localGameData.players).find(id => id !== userId);
+        }
+
+        /**
+         * 役職アイコンを取得
+         * @param {string} role - 役職名
+         * @returns {string}
+         */
+        function getRoleIcon(role) {
+            return ROLE_DETAILS[role]?.icon || '❓';
+        }
+
+        // --- Firebase初期化と認証 ---
+
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                setLogLevel('debug');
+                console.log("Firebase initialized. Debug logging enabled.");
+
+                // 認証状態の監視
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        isAuthReady = true;
+                        authStatus.textContent = `オンライン (ID: ${userId.substring(0, 6)}...)`;
+                        authStatus.classList.remove('text-gray-400');
+                        authStatus.classList.add('text-green-400');
+                        
+                        myUserIdEl.textContent = `${userId.substring(0, 8)}...`;
+                        
+                        showView('home');
+                    } else {
+                        await attemptSignIn();
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase 初期化エラー:", error);
+                authStatus.textContent = "エラー: 初期化に失敗しました";
+                authStatus.classList.add('text-red-400');
+            }
+        }
+
+        async function attemptSignIn() {
+            try {
+                authStatus.textContent = "認証中...";
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    console.log("カスタムトークンでサインインします...");
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    console.log("匿名でサインインします...");
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Firebase サインインエラー:", error.code, error.message); 
+                authStatus.textContent = "認証に失敗しました";
+                authStatus.classList.add('text-red-400');
+            }
+        }
+
+        // --- ゲームロジック: ホーム画面 ---
+
+        document.getElementById('btn-create-room').addEventListener('click', createRoom);
+        document.getElementById('btn-join-room').addEventListener('click', joinRoom);
+
+        async function createRoom() {
+            if (!isAuthReady) {
+                showMessage("まだ認証が完了していません。");
+                return;
+            }
+            
+            showView('loading');
+            document.getElementById('loading-message').textContent = "ルームを作成中...";
+            
+            const roomId = generateRoomId();
+            currentGameId = roomId;
+            isHost = true;
+            
+            try {
+                const gameRef = doc(db, COLLECTION_PATH, roomId);
+                
+                const newGameData = {
+                    roomId: roomId,
+                    players: {
+                        [userId]: {
+                            id: userId,
+                            role: null,
+                            life: 0,
+                            charge: 0,
+                            lastAction: null, 
+                            action: null, 
+                            ready: false, 
+                            joinedAt: serverTimestamp()
+                        }
+                    },
+                    status: 'lobby', 
+                    turn: 1,
+                    summaryLog: [],
+                    winner: null,
+                    hostId: userId,
+                    createdAt: serverTimestamp()
+                };
+
+                // 1. setDocでドキュメントを作成
+                await setDoc(gameRef, newGameData);
+                console.log(`ルーム作成のsetDoc実行完了: ${roomId}`);
+
+                // ★強化されたチェック: setDoc直後にドキュメントが存在するかgetDocで確認
+                const checkSnap = await getDoc(gameRef);
+                if (!checkSnap.exists()) {
+                    console.error("Firestore操作エラー (ルーム作成): setDoc成功後、ドキュメントがすぐに確認できませんでした。これはセキュリティルール違反 (書き込み権限なし) の可能性が極めて高いです。");
+                    showMessage("エラー：ルームが作成直後に消滅しました。Firebaseのセキュリティルールが認証済みユーザーの書き込みを許可しているか確認してください。", true);
+                    showView('home');
+                    return;
+                }
+                
+                localGameData = checkSnap.data(); // 正しいデータで初期化
+                await subscribeToGame(roomId);
+                
+            } catch (error) {
+                console.error("Firestore操作エラー (ルーム作成):", error.code, error.message);
+                showMessage("ルームの作成に失敗しました。コンソールログを確認してください。", true);
+                showView('home');
+            }
+        }
+
+        async function joinRoom() {
+            if (!isAuthReady) {
+                showMessage("まだ認証が完了していません。");
+                return;
+            }
+
+            const roomId = document.getElementById('input-room-id').value.toUpperCase().trim();
+            if (!roomId || roomId.length !== 6) {
+                showMessage("ルームIDは6文字の英数字で入力してください。", true);
+                return;
+            }
+
+            showView('loading');
+            document.getElementById('loading-message').textContent = "ルームに参加中...";
+            
+            try {
+                const gameRef = doc(db, COLLECTION_PATH, roomId);
+                const gameSnap = await getDoc(gameRef);
+
+                if (!gameSnap.exists()) {
+                    showMessage("指定されたルームIDは見つかりませんでした。", true);
+                    showView('home');
+                    return;
+                }
+
+                const gameData = gameSnap.data();
+
+                if (gameData.players[userId]) {
+                    console.log("ルームに再接続します...");
+                } else if (Object.keys(gameData.players).length >= 2) {
+                    showMessage("このルームは満員です。他のルームIDを試してください。", true);
+                    showView('home');
+                    return;
+                } else if (gameData.status !== 'lobby') {
+                     showMessage("このゲームはすでに開始または終了しています。", true);
+                    showView('home');
+                    return;
+                }
+
+                currentGameId = roomId;
+                isHost = gameData.hostId === userId; 
+
+                const playerPath = `players.${userId}`;
+                const newPlayerData = {
+                    id: userId,
+                    role: null,
+                    life: 0,
+                    charge: 0,
+                    lastAction: null,
+                    action: null,
+                    ready: false,
+                    joinedAt: serverTimestamp()
+                };
+
+                // 新規参加または再接続
+                await updateDoc(gameRef, {
+                    [playerPath]: gameData.players[userId] ? { ...gameData.players[userId] } : newPlayerData
+                });
+                
+                console.log(`ルーム参加成功: ${roomId}`);
+                await subscribeToGame(roomId);
+
+            } catch (error) {
+                console.error("Firestore操作エラー (ルーム参加):", error.code, error.message);
+                showMessage("ルームの参加に失敗しました。コンソールログを確認してください。", true);
+                showView('home');
+            }
+        }
+
+        // --- ゲームロジック: リアルタイム同期 ---
+
+        function subscribeToGame(roomId) {
+            if (!isAuthReady) {
+                console.error("[Subscribe Error] 認証未完了のため監視を開始できません。");
+                return;
+            }
+
+            currentGameId = roomId;
+            const gameRef = doc(db, COLLECTION_PATH, roomId);
+            
+            unsubscribeGame = onSnapshot(gameRef, (docSnap) => {
+                if (!docSnap.exists()) {
+                    showMessage("ルームが削除されました。ホームに戻ります。これはセキュリティルールが原因である可能性があります。", true);
+                    leaveRoom();
+                    return;
+                }
+
+                localGameData = docSnap.data();
+                console.log("[Snapshot] ゲームデータ更新:", localGameData);
+
+                // 状態に応じてUIを更新
+                updateUIBasedOnGameData();
+
+            }, (error) => {
+                // セキュリティルール違反はここに落ちる可能性が高い
+                console.error("Firestore操作エラー (ゲームの監視/セキュリティルール違反):", error.code, error.message);
+                showMessage(`ゲームとの接続が切れました。エラー: ${error.code}。**これはセキュリティルールが原因の可能性が高いです**`, true);
+                leaveRoom();
+            });
+        }
+
+        function updateUIBasedOnGameData() {
+            // ... (前回と同じロジック) ...
+            const status = localGameData.status;
+
+            switch (status) {
+                case 'lobby':
+                    updateLobbyView();
+                    showView('lobby');
+                    break;
+                case 'active':
+                    updateGameView();
+                    showView('game');
+                    break;
+                case 'summary':
+                    updateSummaryView();
+                    showView('summary');
+                    break;
+                case 'finished':
+                    updateResultView();
+                    showView('result');
+                    break;
+                default:
+                    showView('home');
+            }
+            
+            // ターン処理の判定 (ホストのみが実行)
+            if (isHost && status === 'active' && allPlayersMadeAction()) {
+                console.log("[Host] 両者が行動選択済み。ターン処理を開始します。");
+                processTurn();
+            }
+        }
+        
+        function allPlayersMadeAction() {
+            if (!localGameData.players) return false;
+            const playerIds = Object.keys(localGameData.players);
+            if (playerIds.length < 2) return false;
+            
+            return playerIds.every(id => localGameData.players[id].action !== null);
+        }
+
+
+        // --- ゲームロジック: ロビー画面 ---
+        
+        document.querySelectorAll('.role-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const role = e.currentTarget.dataset.role;
+                selectedRole = role;
+                
+                // 選択状態のUI更新
+                document.querySelectorAll('.role-btn').forEach(b => {
+                    b.classList.remove('bg-yellow-500', 'text-gray-900', 'ring-2', 'ring-yellow-400');
+                    b.classList.add('bg-gray-600', 'hover:bg-gray-500');
+                });
+                e.currentTarget.classList.add('bg-yellow-500', 'text-gray-900', 'ring-2', 'ring-yellow-400');
+                e.currentTarget.classList.remove('bg-gray-600', 'hover:bg-gray-500');
+
+                // 説明文の更新
+                document.getElementById('role-desc').textContent = ROLE_DETAILS[role].desc;
+                
+                // 準備ボタンの更新
+                const readyBtn = document.getElementById('btn-ready');
+                readyBtn.disabled = false;
+                readyBtn.textContent = `${role} で準備完了する`;
+                readyBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                readyBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+            });
+        });
+        
+        document.getElementById('btn-ready').addEventListener('click', async () => {
+            if (!selectedRole) {
+                showMessage("役職を選択してください。");
+                return;
+            }
+            if (!isAuthReady) {
+                showMessage("認証が完了していません。しばらくお待ちください。", true);
+                return;
+            }
+            
+            document.getElementById('btn-ready').disabled = true;
+            document.getElementById('btn-ready').textContent = "準備完了";
+            
+            try {
+                const gameRef = doc(db, COLLECTION_PATH, currentGameId);
+                const playerPath = `players.${userId}`;
+                const initialLife = selectedRole === 'アタッカー' ? 5 : 3;
+
+                await updateDoc(gameRef, {
+                    [playerPath + '.role']: selectedRole,
+                    [playerPath + '.life']: initialLife,
+                    [playerPath + '.charge']: 0,
+                    [playerPath + '.lastAction']: null,
+                    [playerPath + '.action']: null,
+                    [playerPath + '.ready']: true
+                });
+
+                console.log("準備完了を送信しました。");
+
+            } catch (error) {
+                console.error("Firestore操作エラー (準備完了):", error.code, error.message);
+                showMessage("準備完了に失敗しました。コンソールログを確認してください。", true);
+                document.getElementById('btn-ready').disabled = false;
+            }
+        });
+
+        function updateLobbyView() {
+            document.getElementById('lobby-room-id').textContent = currentGameId;
+            
+            const players = localGameData.players;
+            const myData = players[userId];
+            const opponentId = getOpponentId();
+            const opponentData = opponentId ? players[opponentId] : null;
+
+            // 自分
+            document.getElementById('lobby-p1-name').textContent = `あなた (${userId.substring(0, 6)})`;
+            if (myData && myData.ready) {
+                document.getElementById('lobby-p1-status').textContent = `${getRoleIcon(myData.role)} ${myData.role} (準備OK)`;
+                document.getElementById('lobby-p1-status').classList.remove('text-yellow-400');
+                document.getElementById('lobby-p1-status').classList.add('text-green-400');
+                // 準備完了したら役職選択とボタンを隠す
+                document.getElementById('role-selection').classList.add('hidden');
+                document.getElementById('role-desc').classList.add('hidden');
+                document.getElementById('btn-ready').classList.add('hidden');
+
+            } else {
+                document.getElementById('lobby-p1-status').textContent = "役職を選択中...";
+                document.getElementById('lobby-p1-status').classList.add('text-yellow-400');
+                document.getElementById('lobby-p1-status').classList.remove('text-green-400');
+                // 準備前は表示
+                document.getElementById('role-selection').classList.remove('hidden');
+                document.getElementById('role-desc').classList.remove('hidden');
+                document.getElementById('btn-ready').classList.remove('hidden');
+            }
+            
+            // 相手
+            if (opponentData) {
+                document.getElementById('lobby-p2-name').textContent = `相手 (${opponentData.id.substring(0, 6)})`;
+                if (opponentData.ready) {
+                    document.getElementById('lobby-p2-status').textContent = `${getRoleIcon(opponentData.role)} ${opponentData.role} (準備OK)`;
+                    document.getElementById('lobby-p2-status').classList.remove('text-gray-400');
+                    document.getElementById('lobby-p2-status').classList.add('text-green-400');
+                } else {
+                    document.getElementById('lobby-p2-status').textContent = "役職を選択中...";
+                    document.getElementById('lobby-p2-status').classList.remove('text-gray-400');
+                    document.getElementById('lobby-p2-status').classList.add('text-yellow-400');
+                }
+            } else {
+                document.getElementById('lobby-p2-name').textContent = "相手プレイヤー";
+                document.getElementById('lobby-p2-status').textContent = "待機中...";
+                document.getElementById('lobby-p2-status').classList.add('text-gray-400');
+            }
+            
+            // ゲーム開始判定
+            if (isHost && opponentData && myData.ready && opponentData.ready) {
+                console.log("[Host] 両者準備完了。ゲームを開始します。");
+                startGame();
+            }
+        }
+        
+        async function startGame() {
+            if (!isAuthReady) return;
+            try {
+                const gameRef = doc(db, COLLECTION_PATH, currentGameId);
+                await updateDoc(gameRef, {
+                    status: 'active'
+                });
+            } catch (error) {
+                console.error("Firestore操作エラー (ゲーム開始):", error.code, error.message);
+                showMessage("ゲームの開始に失敗しました。コンソールログを確認してください。", true);
+            }
+        }
+
+        // --- ゲームロジック: 対戦画面 ---
+        
+        document.querySelectorAll('.action-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                if (!isAuthReady) {
+                    showMessage("認証が完了していません。", true);
+                    return;
+                }
+
+                const action = e.currentTarget.dataset.action;
+                
+                // ボタンを無効化
+                document.querySelectorAll('.action-btn').forEach(b => b.disabled = true);
+                
+                try {
+                    const gameRef = doc(db, COLLECTION_PATH, currentGameId);
+                    const playerPath = `players.${userId}`;
+                    await updateDoc(gameRef, {
+                        [playerPath + '.action']: action
+                    });
+                    
+                    document.getElementById('game-message').textContent = `${action} を選択しました。相手の行動を待っています...`;
+                    
+                } catch (error) {
+                    console.error("Firestore操作エラー (行動選択):", error.code, error.message);
+                    showMessage("行動の送信に失敗しました。コンソールログを確認してください。", true);
+                    document.querySelectorAll('.action-btn').forEach(b => b.disabled = false);
+                    updateGameView(); 
+                }
+            });
+        });
+
+        function updateGameView() {
+            if (!localGameData.players) return;
+            
+            const myData = localGameData.players[userId];
+            const opponentId = getOpponentId();
+            const opponentData = opponentId ? localGameData.players[opponentId] : null;
+
+            if (!myData || !opponentData) {
+                console.log("プレイヤーデータが不足しています。");
+                return;
+            }
+
+            document.getElementById('game-turn').textContent = localGameData.turn;
+
+            // 相手の情報
+            document.getElementById('opponent-name').textContent = `相手 (${opponentData.id.substring(0, 6)})`;
+            document.getElementById('opponent-role').textContent = opponentData.role;
+            document.getElementById('opponent-role-icon').textContent = getRoleIcon(opponentData.role);
+            document.getElementById('opponent-life').textContent = opponentData.life;
+            document.getElementById('opponent-charge').textContent = opponentData.charge;
+
+            // 自分の情報
+            document.getElementById('my-name').textContent = `あなた (${myData.id.substring(0, 6)})`;
+            document.getElementById('my-role').textContent = myData.role;
+            document.getElementById('my-role-icon').textContent = getRoleIcon(myData.role);
+            document.getElementById('my-life').textContent = myData.life;
+            document.getElementById('my-charge').textContent = myData.charge;
+            
+            // 行動選択済みか
+            if (myData.action !== null) {
+                document.getElementById('action-buttons').classList.add('hidden');
+                document.getElementById('action-warning').classList.add('hidden');
+                document.getElementById('game-message').textContent = `${myData.action} を選択しました。相手の行動を待っています...`;
+            } else {
+                document.getElementById('action-buttons').classList.remove('hidden');
+                document.getElementById('game-message').textContent = "行動を選択してください";
+                updateActionButtons(myData);
+            }
+        }
+        
+        function updateActionButtons(myData) {
+            const charge = myData.charge;
+            const lastAction = myData.lastAction;
+            const role = myData.role;
+            const actionWarning = document.getElementById('action-warning');
+            actionWarning.textContent = '';
+            
+            let warnings = [];
+
+            // アタック
+            const btnAttack = document.querySelector('.action-btn[data-action="ATTACK"]');
+            if (charge < 1) {
+                btnAttack.disabled = true;
+                btnAttack.classList.add('opacity-50', 'cursor-not-allowed');
+                warnings.push("アタックには⚡1以上が必要です。");
+            } else {
+                btnAttack.disabled = false;
+                btnAttack.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            // ガード
+            const btnGuard = document.querySelector('.action-btn[data-action="GUARD"]');
+            let guardDisabled = false;
+            if (lastAction === 'GUARD' || lastAction === 'MIRROR') {
+                guardDisabled = true;
+                warnings.push("ガード/ミラーは連続使用できません。");
+            }
+            // 守護者例外
+            if (role === '守護者' && lastAction === 'GUARD') {
+                guardDisabled = false; // 2回目OK
+                warnings = warnings.filter(w => !w.includes("ガード/ミラーは連続使用できません。"));
+                document.getElementById('last-action-info').textContent = "守護者: 2回連続ガードが可能です";
+            } else if (role === '守護者' && lastAction === 'doubleGuard') {
+                guardDisabled = true; // 3回目NG
+                warnings.push("ガードは3回連続で使用できません。");
+                document.getElementById('last-action-info').textContent = "3回連続のガードはできません";
+            } else {
+                 document.getElementById('last-action-info').textContent = "";
+            }
+            
+            btnGuard.disabled = guardDisabled;
+            btnGuard.classList.toggle('opacity-50', guardDisabled);
+            btnGuard.classList.toggle('cursor-not-allowed', guardDisabled);
+
+
+            // ミラー
+            const btnMirror = document.querySelector('.action-btn[data-action="MIRROR"]');
+            let mirrorDisabled = false;
+            if (lastAction === 'GUARD' || lastAction === 'MIRROR') {
+                mirrorDisabled = true;
+                 if (role !== '守護者' || lastAction !== 'GUARD') {
+                    // 守護者の2連続ガードが有効な場合は、ミラーの警告は無視
+                    warnings.push("ガード/ミラーは連続使用できません。");
+                 }
+            }
+            
+            btnMirror.disabled = mirrorDisabled;
+            btnMirror.classList.toggle('opacity-50', mirrorDisabled);
+            btnMirror.classList.toggle('cursor-not-allowed', mirrorDisabled);
+            
+            // チャージ
+            const btnCharge = document.querySelector('.action-btn[data-action="CHARGE"]');
+            btnCharge.disabled = false;
+            btnCharge.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            // 警告表示 (重複削除)
+            actionWarning.textContent = [...new Set(warnings)].join(' ');
+        }
+
+
+        // --- ゲームロジック: ターン処理 (最重要) ---
+        
+        async function processTurn() {
+            if (!isAuthReady) {
+                console.error("[Process Turn Error] 認証未完了のためターン処理をスキップします。");
+                return;
+            }
+
+            console.log("ターン処理実行");
+            try {
+                let gameData = { ...localGameData }; 
+                
+                const p1_id = userId;
+                const p2_id = getOpponentId();
+                
+                let p1 = { ...gameData.players[p1_id] };
+                let p2 = { ...gameData.players[p2_id] };
+                
+                const p1_action = p1.action;
+                const p2_action = p2.action;
+                
+                let next_p1 = { ...p1 };
+                let next_p2 = { ...p2 };
+                
+                let summary = [`ターン ${gameData.turn}`];
+                summary.push(`[${p1.role}] ${p1.id.substring(0, 6)}: ${p1_action} (⚡${p1.charge})`);
+                summary.push(`[${p2.role}] ${p2.id.substring(0, 6)}: ${p2_action} (⚡${p2.charge})`);
+                
+                let p1_damage = 0;
+                let p2_damage = 0;
+                let p1_heal = 0;
+                let p2_heal = 0;
+                let p1_charge_gain = 0;
+                let p2_charge_gain = 0;
+
+                // 1. チャージ消費 (ルール: 優先)
+                if (p1_action === 'ATTACK') {
+                    next_p1.charge = 0;
+                    summary.push(`-> ${p1.id.substring(0, 6)} はチャージを全て消費 (0に)。`);
+                }
+                if (p2_action === 'ATTACK') {
+                    next_p2.charge = 0;
+                    summary.push(`-> ${p2.id.substring(0, 6)} はチャージを全て消費 (0に)。`);
+                }
+                
+                // 2. 行動解決
+                
+                // 2a. チャージ行動
+                if (p1_action === 'CHARGE') p1_charge_gain += 1;
+                if (p2_action === 'CHARGE') p2_charge_gain += 1;
+
+                // 2b. アタック vs アタック
+                if (p1_action === 'ATTACK' && p2_action === 'ATTACK') {
+                    if (p1.charge > p2.charge) {
+                        p2_damage = 1;
+                        summary.push(`-> アタック対決: ${p1.id.substring(0, 6)} の勝利。1ダメージ！`);
+                    } else if (p1.charge < p2.charge) {
+                        p1_damage = 1;
+                        summary.push(`-> アタック対決: ${p2.id.substring(0, 6)} の勝利。1ダメージ！`);
+                    } else {
+                        summary.push("-> アタック対決: チャージ数が同じ。相殺！(0ダメージ)");
+                    }
+                }
+                
+                // 2c. アタック vs ガード
+                else if (p1_action === 'ATTACK' && p2_action === 'GUARD') {
+                    let penetration = 0;
+                    if (p1.charge === 2) {
+                        // アタッカーの特殊ルール
+                        if (p1.role === 'アタッカー') {
+                            penetration = (p2.role === '守護者') ? 1 : 2;
+                        } else {
+                            penetration = 1;
+                        }
+                    } else if (p1.charge >= 3) {
+                        penetration = 2;
+                    }
+                    
+                    if (penetration > 0) {
+                        p2_damage = penetration;
+                        summary.push(`-> ${p1.id.substring(0, 6)} のアタックはガードを貫通！ ${penetration}ダメージ！`);
+                        // ルール: 貫通時は守護者回復なし
+                    } else {
+                        summary.push(`-> ${p1.id.substring(0, 6)} のアタックはガードされた！ (0ダメージ)`);
+                        // 守護者回復
+                        if (p2.role === '守護者') {
+                            if (p1.charge === 1) p2_heal = 1;
+                            if (p1.charge >= 2) p2_heal = 2; 
+                            if (p2_heal > 0) summary.push(`-> 守護者はガードで ${p2_heal} ライフ回復！`);
+                        }
+                    }
+                }
+                else if (p1_action === 'GUARD' && p2_action === 'ATTACK') {
+                    let penetration = 0;
+                    if (p2.charge === 2) {
+                        if (p2.role === 'アタッカー') {
+                            penetration = (p1.role === '守護者') ? 1 : 2;
+                        } else {
+                            penetration = 1;
+                        }
+                    } else if (p2.charge >= 3) {
+                        penetration = 2;
+                    }
+                    
+                    if (penetration > 0) {
+                        p1_damage = penetration;
+                        summary.push(`-> ${p2.id.substring(0, 6)} のアタックはガードを貫通！ ${penetration}ダメージ！`);
+                    } else {
+                        summary.push(`-> ${p2.id.substring(0, 6)} のアタックはガードされた！ (0ダメージ)`);
+                        if (p1.role === '守護者') {
+                            if (p2.charge === 1) p1_heal = 1;
+                            if (p2.charge >= 2) p1_heal = 2;
+                            if (p1_heal > 0) summary.push(`-> 守護者はガードで ${p1_heal} ライフ回復！`);
+                        }
+                    }
+                }
+                
+                // 2d. アタック vs ミラー
+                else if (p1_action === 'ATTACK' && p2_action === 'MIRROR') {
+                    p1_damage = 1; // 反射ダメージ
+                    summary.push(`-> ${p2.id.substring(0, 6)} のミラーが成功！ ${p1.id.substring(0, 6)} に1ダメージ！`);
+                    if (p2.role === '魔法使い') {
+                        p2_charge_gain = 3;
+                        summary.push(`-> 魔法使いはチャージを3得た！`);
+                    }
+                }
+                else if (p1_action === 'MIRROR' && p2_action === 'ATTACK') {
+                    p2_damage = 1; // 反射ダメージ
+                    summary.push(`-> ${p1.id.substring(0, 6)} のミラーが成功！ ${p2.id.substring(0, 6)} に1ダメージ！`);
+                    if (p1.role === '魔法使い') {
+                        p1_charge_gain = 3;
+                        summary.push(`-> 魔法使いはチャージを3得た！`);
+                    }
+                }
+                
+                // 2e. アタック vs チャージ (またはその他)
+                else if (p1_action === 'ATTACK' && (p2_action === 'CHARGE' || p2_action === 'MIRROR')) {
+                    let damage = (p1.charge === 1) ? 1 : 2;
+                    p2_damage = damage;
+                    summary.push(`-> ${p1.id.substring(0, 6)} のアタックがヒット！ ${damage}ダメージ！`);
+                }
+                else if ((p1_action === 'CHARGE' || p1_action === 'MIRROR') && p2_action === 'ATTACK') {
+                    let damage = (p2.charge === 1) ? 1 : 2;
+                    p1_damage = damage;
+                    summary.push(`-> ${p2.id.substring(0, 6)} のアタックがヒット！ ${damage}ダメージ！`);
+                }
+
+                // 2f. 不発 (GUARD vs MIRROR, GUARD vs CHARGE, MIRROR vs CHARGE, etc.)
+                else {
+                    summary.push("-> 両者の行動は影響しなかった。");
+                }
+
+
+                // 3. 結果の適用
+                next_p1.life = next_p1.life - p1_damage + p1_heal;
+                next_p2.life = next_p2.life - p2_damage + p2_heal;
+                // ライフがマイナスにならないように
+                next_p1.life = Math.max(0, next_p1.life);
+                next_p2.life = Math.max(0, next_p2.life);
+                
+                next_p1.charge = next_p1.charge + p1_charge_gain;
+                next_p2.charge = next_p2.charge + p2_charge_gain;
+                
+                // 4. 連続行動の更新
+                // 守護者
+                if (p1.role === '守護者') {
+                    if (p1_action === 'GUARD' && p1.lastAction === 'GUARD') {
+                        next_p1.lastAction = 'doubleGuard'; 
+                    } else if (p1_action === 'GUARD') {
+                        next_p1.lastAction = 'GUARD';
+                    } else if (p1_action === 'MIRROR') {
+                        next_p1.lastAction = 'MIRROR';
+                    } else {
+                        next_p1.lastAction = null; 
+                    }
+                } else { // 守護者以外
+                     next_p1.lastAction = (p1_action === 'GUARD' || p1_action === 'MIRROR') ? p1_action : null;
+                }
+                // (p2も同様)
+                if (p2.role === '守護者') {
+                    if (p2_action === 'GUARD' && p2.lastAction === 'GUARD') {
+                        next_p2.lastAction = 'doubleGuard';
+                    } else if (p2_action === 'GUARD') {
+                        next_p2.lastAction = 'GUARD';
+                    } else if (p2_action === 'MIRROR') {
+                        next_p2.lastAction = 'MIRROR';
+                    } else {
+                        next_p2.lastAction = null;
+                    }
+                } else {
+                     next_p2.lastAction = (p2_action === 'GUARD' || p2_action === 'MIRROR') ? p2_action : null;
+                }
+                
+                // 5. 勝利判定
+                let winner = null;
+                let nextStatus = 'active'; 
+                
+                const p1_extra_win = next_p1.charge >= 10;
+                const p2_extra_win = next_p2.charge >= 10;
+                const p1_dead = next_p1.life <= 0;
+                const p2_dead = next_p2.life <= 0;
+                
+                // ルール: Extra Win 優先
+                if (p1_extra_win && p2_extra_win) {
+                    winner = 'draw_extra_win';
+                } else if (p1_extra_win) {
+                    winner = p1_id;
+                } else if (p2_extra_win) {
+                    winner = p2_id;
+                }
+                // Extra Winがなければライフ判定
+                else if (p1_dead && p2_dead) {
+                    winner = 'draw_life_zero';
+                } else if (p2_dead) {
+                    winner = p1_id;
+                } else if (p1_dead) {
+                    winner = p2_id;
+                }
+                
+                if (winner !== null) {
+                    nextStatus = 'finished'; 
+                }
+
+                // 6. Firestoreへのバッチ書き込み
+                const batch = writeBatch(db);
+                const gameRef = doc(db, COLLECTION_PATH, currentGameId);
+                
+                // プレイヤーデータを更新し、次の行動をリセット
+                next_p1.action = null;
+                next_p2.action = null;
+                
+                batch.update(gameRef, {
+                    players: { 
+                        [p1_id]: next_p1,
+                        [p2_id]: next_p2
+                    },
+                    turn: gameData.turn + (nextStatus === 'active' ? 1 : 0), 
+                    status: (nextStatus === 'finished') ? 'finished' : 'summary', 
+                    winner: winner,
+                    summaryLog: [summary.join('\n')] 
+                });
+
+                await batch.commit();
+                console.log("ターン処理完了。Firestore更新。");
+
+            } catch (error) {
+                console.error("Firestore操作エラー (ターン処理):", error.code, error.message);
+                showMessage("ターン処理に失敗しました。コンソールログを確認してください。", true);
+            }
+        }
+        
+        // --- ゲームロジック: サマリー画面 ---
+        
+        function updateSummaryView() {
+            document.getElementById('summary-turn').textContent = localGameData.turn;
+            
+            const logContainer = document.getElementById('summary-log');
+            logContainer.innerHTML = ''; 
+            
+            if (localGameData.summaryLog && localGameData.summaryLog.length > 0) {
+                const latestLog = localGameData.summaryLog[0];
+                latestLog.split('\n').forEach((line, index) => {
+                    const p = document.createElement('p');
+                    p.textContent = line;
+                    if (index === 0) {
+                        p.className = 'font-bold text-lg text-white';
+                    } else if (line.includes('->')) {
+                        p.className = 'text-yellow-300';
+                    } else {
+                         p.className = 'text-gray-300';
+                    }
+                    logContainer.appendChild(p);
+                });
+            }
+            
+            // 5秒後に自動遷移
+            setTimeout(() => {
+                if (isHost) {
+                    moveToNextStateAfterSummary();
+                }
+            }, 4000); // 4秒
+        }
+        
+        async function moveToNextStateAfterSummary() {
+            if (!isAuthReady) return;
+            // 現在のステータスが 'summary' であることを確認
+            if (localGameData.status !== 'summary') return;
+            
+            try {
+                const gameRef = doc(db, COLLECTION_PATH, currentGameId);
+                const nextStatus = localGameData.winner ? 'finished' : 'active';
+                
+                await updateDoc(gameRef, {
+                    status: nextStatus
+                });
+                console.log(`[Host] サマリーから次の状態へ移行: ${nextStatus}`);
+            } catch (error) {
+                console.error("Firestore操作エラー (サマリー移行):", error.code, error.message);
+            }
+        }
+
+
+        // --- ゲームロジック: 勝敗画面 ---
+        
+        function updateResultView() {
+            const winnerId = localGameData.winner;
+            const titleEl = document.getElementById('result-title');
+            const messageEl = document.getElementById('result-message');
+            const detailsEl = document.getElementById('result-details');
+            
+            if (winnerId === userId) {
+                titleEl.textContent = "🎉 あなたの勝利です！ 🎉";
+                titleEl.className = 'text-4xl font-bold text-yellow-400';
+            } else if (winnerId === getOpponentId()) {
+                titleEl.textContent = "😢 あなたの敗北です 😢";
+                 titleEl.className = 'text-4xl font-bold text-gray-400';
+            } else if (winnerId && winnerId.startsWith('draw')) {
+                titleEl.textContent = "⚖️ 引き分け ⚖️";
+                 titleEl.className = 'text-4xl font-bold text-blue-400';
+            }
+            
+            // 勝敗理由
+            if (winnerId === 'draw_extra_win') {
+                messageEl.textContent = "両者同時にExtra Winを達成しました。";
+            } else if (winnerId === 'draw_life_zero') {
+                messageEl.textContent = "両者同時にライフが0になりました。";
+            } else if (localGameData.players[winnerId]?.charge >= 10) {
+                messageEl.textContent = `${winnerId === userId ? 'あなた' : '相手'} がExtra Win (チャージ10) を達成しました。`;
+            } else {
+                 messageEl.textContent = `${winnerId === userId ? '相手' : 'あなた'} のライフが0になりました。`;
+            }
+            
+            // 最終ステータス
+            const p1 = localGameData.players[userId];
+            const p2 = localGameData.players[getOpponentId()];
+            detailsEl.innerHTML = `
+                <h4 class="font-bold text-lg mb-2">最終ステータス</h4>
+                <p>あなた (${p1.role}): ❤️ ${p1.life} / ⚡ ${p1.charge}</p>
+                <p>相手 (${p2.role}): ❤️ ${p2.life} / ⚡ ${p2.charge}</p>
+            `;
+        }
+        
+        document.getElementById('btn-back-home').addEventListener('click', leaveRoom);
+
+
+        // --- ゲームロジック: その他 (ルール表示・退出) ---
+        
+        document.getElementById('btn-show-rules').addEventListener('click', () => {
+            rulesModal.classList.remove('hidden');
+        });
+        document.getElementById('btn-close-rules').addEventListener('click', () => {
+            rulesModal.classList.add('hidden');
+        });
+
+        function leaveRoom() {
+            if (unsubscribeGame) {
+                unsubscribeGame();
+                unsubscribeGame = null;
+                console.log("ゲームの監視を停止しました。");
+            }
+            
+            currentGameId = null;
+            localGameData = {};
+            selectedRole = null;
+            isHost = false;
+            
+            showView('home');
+            
+            // UIのリセット
+            document.getElementById('input-room-id').value = '';
+            document.getElementById('lobby-p2-name').textContent = "相手プレイヤー";
+            document.getElementById('lobby-p2-status').textContent = "待機中...";
+            document.getElementById('btn-ready').disabled = true;
+            document.getElementById('btn-ready').textContent = "役職を選んでください";
+            document.querySelectorAll('.role-btn').forEach(b => {
+                b.classList.remove('bg-yellow-500', 'text-gray-900', 'ring-2', 'ring-yellow-400');
+            });
+        }
+
+        // --- アプリケーション起動 ---
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
